@@ -1,17 +1,27 @@
 // Full-container smoke test: exercises the MCP endpoint end to end against the
 // real local embedding sidecar (no mocks anywhere in this path).
+import { readFileSync } from 'node:fs';
+
 const URL = 'http://127.0.0.1:8099/mcp';
+// Runs inside the container, which wrote it on start; in Home Assistant only
+// the discovered MCP entry holds it.
+const TOKEN = readFileSync('/data/mcp_token', 'utf8').trim();
 let failures = 0;
 
-async function rpc(method, params) {
-  const res = await fetch(URL, {
+function post(method, params, authorization = `Bearer ${TOKEN}`) {
+  return fetch(URL, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
+      ...(authorization ? { authorization } : {}),
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
   });
+}
+
+async function rpc(method, params) {
+  const res = await post(method, params);
   const text = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
   // Streamable HTTP may answer as SSE; take the last data: line.
@@ -29,6 +39,15 @@ function check(label, ok, detail = '') {
 }
 
 const content = (r) => JSON.parse(r.content[0].text);
+
+console.log('\n=== 0. only the token gets in ===');
+for (const [label, authorization] of [
+  ['no token', ''],
+  ['wrong token', 'Bearer wrong'],
+]) {
+  const res = await post('tools/list', {}, authorization);
+  check(`${label} is refused with 401`, res.status === 401, `HTTP ${res.status}`);
+}
 
 console.log('\n=== 0. initialize (serverInfo.name) ===');
 const info = await rpc('initialize', {

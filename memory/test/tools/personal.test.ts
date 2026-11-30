@@ -18,11 +18,11 @@ import { registerSearchTool } from '../../src/tools/search.js';
 import { registerSimilarTool } from '../../src/tools/similar.js';
 import { registerUpdateTool } from '../../src/tools/update.js';
 import { META_USER_ID } from '../../src/tools/scope.js';
-import type { UserDirectory } from '../../src/users.js';
 
 /**
- * Per-user memory through the tools: what each person (as named by the model)
- * can see and change, and how the one `search` merges facts with documents.
+ * Per-user memory through the tools: what each person (as Home Assistant
+ * identifies them in `_meta`) can see and change, and how the one `search`
+ * merges facts with documents.
  */
 
 let dir: string;
@@ -31,12 +31,12 @@ let client: Client;
 /** Embedding angle per text; anything not listed points at the query. */
 let angles: Record<string, number>;
 
-const users: UserDirectory = {
-  people: async () => [
-    { userId: 'u-dad', name: '아빠', slug: 'dad' },
-    { userId: 'u-mina', name: 'Mina', slug: 'mina' },
-  ],
-};
+/** A tool call's `_meta` as Home Assistant sends it for a signed-in user. */
+function as(userId: string): Record<string, unknown> {
+  return { [META_USER_ID]: userId };
+}
+const asDad = as('u-dad');
+const asMina = as('u-mina');
 
 function angled(deg: number): number[] {
   const rad = (deg * Math.PI) / 180;
@@ -58,14 +58,18 @@ async function call(name: string, args: Record<string, unknown>, meta?: Record<s
   return { isError: result.isError === true, text: first?.text ?? '' };
 }
 
-async function ok(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const result = await call(name, args);
+async function ok(
+  name: string,
+  args: Record<string, unknown>,
+  meta?: Record<string, unknown>,
+): Promise<unknown> {
+  const result = await call(name, args, meta);
   expect(result.isError, result.text).toBe(false);
   return JSON.parse(result.text);
 }
 
-async function save(content: string, extra: Record<string, unknown> = {}): Promise<string> {
-  return ((await ok('save', { content, ...extra })) as { id: string }).id;
+async function save(content: string, meta?: Record<string, unknown>): Promise<string> {
+  return ((await ok('save', { content }, meta)) as { id: string }).id;
 }
 
 beforeEach(async () => {
@@ -74,12 +78,12 @@ beforeEach(async () => {
   angles = {};
 
   const server = new McpServer({ name: 'test', version: '0.0.0' });
-  registerSearchTool(server, db, embedding, users);
-  registerSaveTool(server, db, embedding, users);
-  registerGetTool(server, db, users);
-  registerUpdateTool(server, db, embedding, users);
-  registerSimilarTool(server, db, users);
-  registerDeleteTool(server, db, users);
+  registerSearchTool(server, db, embedding);
+  registerSaveTool(server, db, embedding);
+  registerGetTool(server, db);
+  registerUpdateTool(server, db, embedding);
+  registerSimilarTool(server, db);
+  registerDeleteTool(server, db);
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test-client', version: '0.0.0' });
@@ -92,107 +96,33 @@ afterEach(() => {
 });
 
 describe('personal memories', () => {
-  it('keeps a fact personal for the named user, and shared when asked or when nobody is named', async () => {
-    expect(await ok('save', { content: '나는 땅콩 알레르기가 있다', user: '아빠' })).toMatchObject({
+  it('keeps a fact personal for the signed-in user, and shared when asked or when nobody is', async () => {
+    expect(await ok('save', { content: '나는 땅콩 알레르기가 있다' }, asDad)).toMatchObject({
       shared: false,
     });
     expect(
-      await ok('save', { content: 'Wi-Fi 비밀번호는 1234', user: '아빠', shared: true }),
+      await ok('save', { content: 'Wi-Fi 비밀번호는 1234', shared: true }, asDad),
     ).toMatchObject({ shared: true });
     expect(await ok('save', { content: '분리수거는 화요일' })).toMatchObject({ shared: true });
   });
 
   it("shows each person their own facts and the shared ones, never someone else's", async () => {
-    await save('dad allergy', { user: 'dad' });
-    await save('mina plan', { user: 'Mina' });
+    await save('dad allergy', asDad);
+    await save('mina plan', asMina);
     await save('house wifi');
 
-    const contents = async (user?: string) =>
-      ((await ok('search', { query: 'q', user, limit: 20 })) as { content: string }[])
+    const contents = async (meta?: Record<string, unknown>) =>
+      ((await ok('search', { query: 'q', limit: 20 }, meta)) as { content: string }[])
         .map((r) => r.content)
         .sort();
 
-    expect(await contents('dad')).toEqual(['dad allergy', 'house wifi']);
-    expect(await contents('mina')).toEqual(['house wifi', 'mina plan']);
+    expect(await contents(asDad)).toEqual(['dad allergy', 'house wifi']);
+    expect(await contents(asMina)).toEqual(['house wifi', 'mina plan']);
     expect(await contents()).toEqual(['house wifi']);
   });
 
   it("treats someone else's fact as missing for get, update, delete and similar", async () => {
-    const id = await save('dad allergy', { user: 'dad' });
-
-    for (const [name, args] of [
-      ['get', { id }],
-      ['update', { id, fact: { content: 'changed' } }],
-      ['delete', { id }],
-      ['similar', { id }],
-    ] as const) {
-      const result = await call(name, { ...args, user: 'mina' });
-      expect(result.isError, name).toBe(true);
-      expect(result.text, name).toMatch(/Fact not found/);
-    }
-    // Still there for its owner — labelled personal, without exposing the user id.
-    const fact = await ok('get', { id, user: 'dad' });
-    expect(fact).toMatchObject({ content: 'dad allergy', personal: true });
-    expect(fact).not.toHaveProperty('owner');
-  });
-
-  it('leaves other people out of similar results', async () => {
-    angles = { a: 0, 'dad b': 5, 'mina c': 6 };
-    const a = await save('a');
-    await save('dad b', { user: 'dad' });
-    await save('mina c', { user: 'mina' });
-
-    const results = (await ok('similar', { id: a, user: 'dad' })) as { content: string }[];
-    expect(results.map((r) => r.content)).toEqual(['dad b']);
-  });
-
-  it('names the known people when the model gets a name wrong', async () => {
-    const result = await call('search', { query: 'q', user: 'Bob' });
-    expect(result.isError).toBe(true);
-    expect(result.text).toMatch(/Unknown user "Bob". Known people: 아빠, Mina/);
-  });
-});
-
-describe('the user id Home Assistant sends', () => {
-  const asDad = { [META_USER_ID]: 'u-dad' };
-
-  async function okAs(name: string, args: Record<string, unknown>, meta: Record<string, unknown>) {
-    const result = await call(name, args, meta);
-    expect(result.isError, result.text).toBe(false);
-    return JSON.parse(result.text) as unknown;
-  }
-
-  it('keeps a fact personal without the model naming anyone', async () => {
-    expect(await okAs('save', { content: 'dad allergy' }, asDad)).toMatchObject({ shared: false });
-    // The same fact, found by name, so the two ways of identifying agree.
-    const byName = (await ok('search', { query: 'q', user: 'dad' })) as { content: string }[];
-    expect(byName.map((r) => r.content)).toEqual(['dad allergy']);
-  });
-
-  it('wins over a user the model names, known or not', async () => {
-    await save('mina plan', { user: 'mina' });
-
-    for (const user of ['mina', 'Bob']) {
-      const results = (await okAs('search', { query: 'q', user }, asDad)) as unknown[];
-      expect(results, user).toEqual([]);
-    }
-    expect(await okAs('save', { content: 'x', user: 'mina' }, asDad)).toMatchObject({
-      shared: false,
-    });
-    const dads = (await ok('search', { query: 'q', user: 'dad' })) as { content: string }[];
-    expect(dads.map((r) => r.content)).toEqual(['x']);
-  });
-
-  it('covers a user with no person entity', async () => {
-    const asGuest = { [META_USER_ID]: 'u-guest' };
-    const { id } = (await okAs('save', { content: 'guest note' }, asGuest)) as { id: string };
-    expect(await okAs('get', { id }, asGuest)).toMatchObject({ personal: true });
-    expect((await call('get', { id })).isError).toBe(true);
-  });
-
-  it('decides what get, update, delete and similar can reach', async () => {
-    const asMina = { [META_USER_ID]: 'u-mina' };
-    const id = ((await okAs('save', { content: 'dad allergy' }, asDad)) as { id: string }).id;
+    const id = await save('dad allergy', asDad);
 
     for (const [name, args] of [
       ['get', { id }],
@@ -201,17 +131,42 @@ describe('the user id Home Assistant sends', () => {
       // Last: as dad it really deletes.
       ['delete', { id }],
     ] as const) {
-      // The name the model gives would reach the fact; the id says otherwise.
-      const result = await call(name, { ...args, user: 'dad' }, asMina);
+      const result = await call(name, args, asMina);
       expect(result.isError, name).toBe(true);
       expect(result.text, name).toMatch(/Fact not found/);
-      expect((await call(name, args, asDad)).isError, name).toBe(false);
+      if (name === 'get') {
+        // Still there for its owner — labelled personal, without exposing the user id.
+        const fact = await ok('get', { id }, asDad);
+        expect(fact).toMatchObject({ content: 'dad allergy', personal: true });
+        expect(fact).not.toHaveProperty('owner');
+      } else {
+        expect((await call(name, args, asDad)).isError, name).toBe(false);
+      }
     }
   });
 
-  it('is ignored when it is not a non-empty string', async () => {
+  it('leaves other people out of similar results', async () => {
+    angles = { a: 0, 'dad b': 5, 'mina c': 6 };
+    const a = await save('a');
+    await save('dad b', asDad);
+    await save('mina c', asMina);
+
+    const results = (await ok('similar', { id: a }, asDad)) as { content: string }[];
+    expect(results.map((r) => r.content)).toEqual(['dad b']);
+  });
+
+  it('ignores a user the model names, for nobody signed in as for someone who is', async () => {
+    await save('dad allergy', asDad);
+
+    for (const meta of [undefined, asMina]) {
+      const results = (await ok('search', { query: 'q', user: 'dad' }, meta)) as unknown[];
+      expect(results).toEqual([]);
+    }
+  });
+
+  it('ignores an id that is not a non-empty string', async () => {
     for (const value of ['', 42]) {
-      expect(await okAs('save', { content: 'y' }, { [META_USER_ID]: value })).toMatchObject({
+      expect(await ok('save', { content: 'y' }, { [META_USER_ID]: value })).toMatchObject({
         shared: true,
       });
     }
@@ -248,12 +203,12 @@ describe('one search over everything', () => {
   it('ranks facts, manuals and personal documents together, each labelled', async () => {
     angles = { 'shared fact': 30, 'dad fact': 10 };
     await save('shared fact');
-    await save('dad fact', { user: 'dad' });
+    await save('dad fact', asDad);
     addDocument('', 'Washer', 20, 'pdf');
     addDocument('u-dad', 'Dad notes', 5, 'markdown');
     addDocument('u-mina', 'Mina notes', 1, 'markdown');
 
-    const results = (await ok('search', { query: 'q', user: 'dad', limit: 10 })) as Record<
+    const results = (await ok('search', { query: 'q', limit: 10 }, asDad)) as Record<
       string,
       unknown
     >[];
@@ -272,7 +227,7 @@ describe('one search over everything', () => {
   });
 
   it('returns facts only when filtering by tag', async () => {
-    await save('tagged', { tags: ['kitchen'] });
+    await ok('save', { content: 'tagged', tags: ['kitchen'] });
     addDocument('', 'Washer', 0, 'pdf');
 
     const results = (await ok('search', {
