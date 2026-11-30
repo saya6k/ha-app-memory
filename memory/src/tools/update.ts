@@ -22,7 +22,7 @@ export function registerUpdateTool(
         'user used — do not translate it. Re-embeds only when content actually changes.',
       inputSchema: updateFactSchema,
     },
-    async ({ id, user, fact }) => {
+    async ({ id, user, fact }, extra) => {
       logToolCall('update', {
         id,
         user: user !== undefined,
@@ -31,7 +31,7 @@ export function registerUpdateTool(
       });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const existing = getFact(db, id);
         if (!existing || !canSee(scope, existing.owner)) {
           throw new FactNotFoundError(id);

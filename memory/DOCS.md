@@ -88,8 +88,9 @@ http://<add-on hostname>:8099/mcp
 ```
 
 Then attach it to your conversation agent as an MCP server, and the six tools
-become available to the LLM. To keep memories per person, also add the line
-in [Each person's own memory](#each-persons-own-memory) to the agent's prompt.
+become available to the LLM. Memories are kept per person on their own for an
+entry Home Assistant discovered; for one added manually, also add the line in
+[Each person's own memory](#each-persons-own-memory) to the agent's prompt.
 
 ## Tools
 
@@ -115,9 +116,16 @@ English question about the same thing, and vice versa.
 Facts and documents belong either to the household (shared) or to one person.
 A person sees the shared ones and their own, never anyone else's.
 
-Home Assistant does not tell an MCP server who is speaking, so the model passes
-it along. Add this line to your conversation agent's prompt (**Settings → Voice
-assistants → your assistant → conversation agent → Instructions**):
+From Home Assistant 2026.12, every tool call to an MCP entry that Home
+Assistant discovered from this add-on (see
+[Connecting it to Assist](#connecting-it-to-assist)) carries the signed-in
+user's id. There is nothing to set up, and that id is used even when the model
+names someone else.
+
+Home Assistant does not send the id to an entry added manually, nor before
+2026.12. There the model passes the name along instead. Add this line to your
+conversation agent's prompt (**Settings → Voice assistants → your assistant →
+conversation agent → Instructions**); it does no harm where the id is sent:
 
 ```text
 The current user is {{ user_name }}. Pass this name as `user` to every Memory tool.
@@ -130,11 +138,13 @@ needs a person with their login selected under **Settings → People**.
 
 Things to know:
 
-- This separates people for convenience, not for security: the model is
-  trusted to pass the right name, and anyone who can talk to Assist could ask
-  it for someone else's memories by name.
-- When nobody is signed in — typically a voice satellite — `{{ user_name }}` is
-  empty and only shared memories and manuals are used; anything saved is shared.
+- With the id from Home Assistant, the model cannot pick someone else, and a
+  signed-in user needs no person. With a name from the model, the model is
+  trusted to pass the right one, and anyone who can talk to Assist could ask it
+  for someone else's memories by name.
+- When nobody is signed in — typically a voice satellite — there is no id and
+  `{{ user_name }}` is empty, so only shared memories and manuals are used;
+  anything saved is shared.
 - An unknown name is refused with the list of known people, so the model can
   correct itself rather than silently losing memories.
 - Facts saved before this version are shared.
@@ -408,9 +418,11 @@ silently producing vectors that no longer match the stored ones.
   it is reached through Home Assistant's own login and nothing else. It knows
   who is using it from the proxy, and shows each person only the shared things
   and their own. It writes only inside `/share/manuals/` and `/data/users/`.
-- In Assist, who is asking comes from the model (see
-  [Each person's own memory](#each-persons-own-memory)), so separating people
-  there is a convenience, not a security boundary.
+- In Assist, who is asking comes from Home Assistant or from the model (see
+  [Each person's own memory](#each-persons-own-memory)). The MCP port takes
+  either without authentication, so anything on the Home Assistant network
+  that reaches it can claim to be anyone: separating people there is not a
+  security boundary.
 - With a remote `embedding_provider`, the text of every fact, document and
   question is sent to that service. The API key is passed to the server
   process only and never logged.

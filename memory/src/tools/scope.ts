@@ -10,12 +10,29 @@ export interface Scope {
 }
 
 /**
- * The scope for a tool call. `user` comes from the model, which takes it from
- * `{{ user_name }}` in the conversation agent's prompt; it is trusted as given.
- * Without it only shared things are visible. An unknown name is an error, so
- * the model can correct it rather than silently losing the user's memories.
+ * Home Assistant (2026.12+) puts the asking user's id in a tool call's `_meta`
+ * under this key, but only for a server an app announced through discovery.
  */
-export async function scopeFor(users: UserDirectory, user: string | undefined): Promise<Scope> {
+export const META_USER_ID = 'io.home-assistant/user_id';
+
+/**
+ * The scope for a tool call. The user id Home Assistant sends in `meta` wins:
+ * it comes from the signed-in user, not from the model, so `user` is then
+ * ignored, even when it names someone else or nobody known. Otherwise `user`
+ * comes from the model, which takes it from `{{ user_name }}` in the
+ * conversation agent's prompt; it is trusted as given. Without either only
+ * shared things are visible. An unknown name is an error, so the model can
+ * correct it rather than silently losing the user's memories.
+ */
+export async function scopeFor(
+  users: UserDirectory,
+  user: string | undefined,
+  meta?: Record<string, unknown>,
+): Promise<Scope> {
+  const metaUserId = meta?.[META_USER_ID];
+  if (typeof metaUserId === 'string' && metaUserId) {
+    return { owners: [SHARED, metaUserId], userId: metaUserId };
+  }
   if (!user) return { owners: [SHARED] };
   const person = await resolveUser(users, user);
   return { owners: [SHARED, person.userId], userId: person.userId };

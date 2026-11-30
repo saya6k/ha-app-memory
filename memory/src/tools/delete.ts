@@ -18,11 +18,11 @@ export function registerDeleteTool(
       description: 'Permanently delete a single remembered fact by id.',
       inputSchema: deleteFactSchema,
     },
-    async ({ id, user }) => {
+    async ({ id, user }, extra) => {
       logToolCall('delete', { id, user: user !== undefined });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const fact = getFact(db, id);
         if (!fact || !canSee(scope, fact.owner)) throw new FactNotFoundError(id);
         deleteFact(db, id);
