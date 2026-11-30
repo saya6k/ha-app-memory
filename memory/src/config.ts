@@ -5,6 +5,9 @@ export const LOG_LEVEL = process.env.LOG_LEVEL ?? 'info';
 
 export const DB_PATH = process.env.DB_PATH ?? './data/facts.sqlite';
 
+/** The secret announced with discovery, which every MCP request must carry (mcp-auth.ts). */
+export const MCP_TOKEN_PATH = process.env.MCP_TOKEN_PATH ?? './data/mcp_token';
+
 export const EMBEDDING_PROVIDERS = ['local', 'openai', 'huggingface', 'ollama'] as const;
 export type EmbeddingProvider = (typeof EMBEDDING_PROVIDERS)[number];
 

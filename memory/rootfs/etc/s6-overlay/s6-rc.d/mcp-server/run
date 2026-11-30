@@ -25,6 +25,7 @@ else
 fi
 
 export DB_PATH=/data/facts.sqlite
+export MCP_TOKEN_PATH=/data/mcp_token
 export MCP_PORT=8099
 export MANUALS_DIR=/share/manuals
 # Personal documents, one folder per Home Assistant user id.
