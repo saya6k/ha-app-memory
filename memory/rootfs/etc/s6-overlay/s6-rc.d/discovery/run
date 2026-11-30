@@ -53,7 +53,8 @@ if [[ -z "${token}" ]]; then
     bashio::log.warning "MCP server did not start; not announcing. Restart the add-on."
     exit 0
 fi
-if bashio::discovery "mcp" "{\"url\": \"http://$(hostname):8099/mcp\", \"token\": \"${token}\"}" > /dev/null; then
+config="$(jq -nc --arg url "http://$(hostname):8099/mcp" --arg token "${token}" '{url: $url, token: $token}')"
+if bashio::discovery "mcp" "${config}" > /dev/null; then
     bashio::log.info "Announced MCP endpoint to Home Assistant."
 else
     bashio::log.warning "Supervisor discovery announce failed (non-fatal)."
