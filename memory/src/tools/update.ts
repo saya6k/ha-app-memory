@@ -4,7 +4,6 @@ import type { DbConnection } from '../db/client.js';
 import { FactNotFoundError, getFact, updateFact } from '../db/facts.js';
 import type { EmbeddingClient } from '../embedding/types.js';
 import { logError, logToolCall } from '../log.js';
-import type { UserDirectory } from '../users.js';
 import { updateFactSchema } from './schemas.js';
 import { canSee, presentFact, scopeFor } from './scope.js';
 
@@ -12,7 +11,6 @@ export function registerUpdateTool(
   server: McpServer,
   db: DbConnection,
   embeddingClient: EmbeddingClient,
-  users: UserDirectory,
 ): void {
   server.registerTool(
     'update',
@@ -22,16 +20,16 @@ export function registerUpdateTool(
         'user used — do not translate it. Re-embeds only when content actually changes.',
       inputSchema: updateFactSchema,
     },
-    async ({ id, user, fact }, extra) => {
+    async ({ id, fact }, extra) => {
+      const scope = scopeFor(extra._meta);
       logToolCall('update', {
         id,
-        user: user !== undefined,
+        user: scope.userId !== undefined,
         contentProvided: fact.content !== undefined,
         tagsProvided: fact.tags !== undefined,
       });
 
       try {
-        const scope = await scopeFor(users, user, extra._meta);
         const existing = getFact(db, id);
         if (!existing || !canSee(scope, existing.owner)) {
           throw new FactNotFoundError(id);

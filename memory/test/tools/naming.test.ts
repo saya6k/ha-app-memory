@@ -16,7 +16,6 @@ import { registerSaveTool } from '../../src/tools/save.js';
 import { registerSearchTool } from '../../src/tools/search.js';
 import { registerSimilarTool } from '../../src/tools/similar.js';
 import { registerUpdateTool } from '../../src/tools/update.js';
-import { NO_USERS } from '../../src/users.js';
 
 /**
  * OpenAI rejects the whole request with HTTP 400 if any tool name falls outside
@@ -48,12 +47,12 @@ beforeEach(async () => {
 
   const server = new McpServer({ name: 'test', version: '0.0.0' });
   const embedding = fakeEmbeddingClient();
-  registerSaveTool(server, db, embedding, NO_USERS);
-  registerGetTool(server, db, NO_USERS);
-  registerSearchTool(server, db, embedding, NO_USERS);
-  registerUpdateTool(server, db, embedding, NO_USERS);
-  registerSimilarTool(server, db, NO_USERS);
-  registerDeleteTool(server, db, NO_USERS);
+  registerSaveTool(server, db, embedding);
+  registerGetTool(server, db);
+  registerSearchTool(server, db, embedding);
+  registerUpdateTool(server, db, embedding);
+  registerSimilarTool(server, db);
+  registerDeleteTool(server, db);
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test-client', version: '0.0.0' });

@@ -111,8 +111,8 @@ once.
 | `update` | Change `content` and/or `tags`; re-embeds only when content changed |
 | `delete` | Hard-delete one fact by id |
 
-Every tool takes an optional `user` — the name of the person asking, used only
-when Home Assistant sends no user id. Each
+Whose memories a tool call reaches comes from Home Assistant, not from the
+model (see [Each person's own memory](#each-persons-own-memory)). Each
 `search` result has a `type`: `memory` (a fact, with `personal` saying whether
 it is the user's own), `manual` or `document` (a passage, with its `page` for a
 PDF or `section` for Markdown).
@@ -134,9 +134,8 @@ Things to know:
 
 - When nobody is signed in — typically a voice satellite — there is no id, so
   only shared memories and manuals are used; anything saved is shared.
-- The tools still take an optional `user` name, used only for a call without
-  an id. Earlier versions asked for a line in the agent's prompt to pass it;
-  that line is no longer needed and can be removed.
+- Earlier versions asked for a line in the agent's prompt to pass the user's
+  name to every tool. The tools no longer take a name; remove that line.
 - Facts saved before per-person memory existed are shared.
 
 ## Manuals and documents

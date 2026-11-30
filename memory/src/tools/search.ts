@@ -4,7 +4,6 @@ import type { DbConnection } from '../db/client.js';
 import type { EmbeddingClient } from '../embedding/types.js';
 import { logError, logToolCall } from '../log.js';
 import { searchAll } from '../search.js';
-import type { UserDirectory } from '../users.js';
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, searchFactsSchema } from './schemas.js';
 import { scopeFor } from './scope.js';
 
@@ -16,7 +15,6 @@ export function registerSearchTool(
   server: McpServer,
   db: DbConnection,
   embeddingClient: EmbeddingClient,
-  users: UserDirectory,
 ): void {
   server.registerTool(
     'search',
@@ -27,22 +25,22 @@ export function registerSearchTool(
         'whenever the user asks you to find, check or recall something, asks what ' +
         'they told you, or asks how to operate, clean or fix a device or what an ' +
         'error code means. Matching is by meaning and works across languages, so ' +
-        'phrase `query` as the information wanted. Pass `user`. Each result has a ' +
+        'phrase `query` as the information wanted. Each result has a ' +
         '`type`: "memory" (a remembered fact; `personal` says whose), "manual" or ' +
         '"document" (a passage, with its `page` or `section` to cite).',
       inputSchema: searchFactsSchema,
     },
-    async ({ query, user, filter, limit }, extra) => {
+    async ({ query, filter, limit }, extra) => {
       const resolvedLimit = Math.min(limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
+      const scope = scopeFor(extra._meta);
       logToolCall('search', {
         queryLength: query.length,
         limit: resolvedLimit,
         tagFilterCount: filter?.tags?.length,
-        user: user !== undefined,
+        user: scope.userId !== undefined,
       });
 
       try {
-        const scope = await scopeFor(users, user, extra._meta);
         const hits = await searchAll(db, embeddingClient, {
           query,
           limit: resolvedLimit,

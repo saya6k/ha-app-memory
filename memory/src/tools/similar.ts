@@ -4,30 +4,25 @@ import type { DbConnection } from '../db/client.js';
 import { FactNotFoundError, getFact, getFactsByIds } from '../db/facts.js';
 import { getEmbedding, knnSearch } from '../db/vector.js';
 import { logError, logToolCall } from '../log.js';
-import type { UserDirectory } from '../users.js';
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, similarFactsSchema } from './schemas.js';
 import { canSee, presentFact, scopeFor } from './scope.js';
 
 /** Over-fetch, since other people's personal facts are dropped after the KNN. */
 const CANDIDATE_FLOOR = 50;
 
-export function registerSimilarTool(
-  server: McpServer,
-  db: DbConnection,
-  users: UserDirectory,
-): void {
+export function registerSimilarTool(server: McpServer, db: DbConnection): void {
   server.registerTool(
     'similar',
     {
       description: 'Find remembered facts similar in meaning to an existing one, excluding itself.',
       inputSchema: similarFactsSchema,
     },
-    async ({ id, user, limit }, extra) => {
+    async ({ id, limit }, extra) => {
       const resolvedLimit = Math.min(limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
-      logToolCall('similar', { id, limit: resolvedLimit, user: user !== undefined });
+      const scope = scopeFor(extra._meta);
+      logToolCall('similar', { id, limit: resolvedLimit, user: scope.userId !== undefined });
 
       try {
-        const scope = await scopeFor(users, user, extra._meta);
         const source = getFact(db, id);
         if (!source || !canSee(scope, source.owner)) {
           throw new FactNotFoundError(id);

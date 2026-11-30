@@ -6,13 +6,11 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 
 import {
   DB_PATH,
-  HA_API_URL,
   MANUALS_DIR,
   MCP_PORT,
   MCP_TOKEN_PATH,
   UI_ALLOWED_ADDRESS,
   UI_PORT,
-  SUPERVISOR_TOKEN,
   USERS_DIR,
 } from './config.js';
 import { openDb } from './db/client.js';
@@ -27,7 +25,6 @@ import { registerSearchTool } from './tools/search.js';
 import { registerSimilarTool } from './tools/similar.js';
 import { registerUpdateTool } from './tools/update.js';
 import { createUiServer } from './ui/server.js';
-import { HomeAssistantUsers, NO_USERS } from './users.js';
 
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const db = openDb(DB_PATH);
@@ -35,7 +32,6 @@ const db = openDb(DB_PATH);
 const mcpToken = loadOrCreateToken(MCP_TOKEN_PATH);
 const embeddingClient = configuredEmbeddingClient();
 const indexer = new ManualIndexer(db, embeddingClient, MANUALS_DIR, undefined, USERS_DIR);
-const users = SUPERVISOR_TOKEN ? new HomeAssistantUsers(HA_API_URL, SUPERVISOR_TOKEN) : NO_USERS;
 
 function createMcpServer(): McpServer {
   const server = new McpServer({
@@ -46,12 +42,12 @@ function createMcpServer(): McpServer {
     version: '0.1.0',
   });
 
-  registerSearchTool(server, db, embeddingClient, users);
-  registerSaveTool(server, db, embeddingClient, users);
-  registerGetTool(server, db, users);
-  registerUpdateTool(server, db, embeddingClient, users);
-  registerSimilarTool(server, db, users);
-  registerDeleteTool(server, db, users);
+  registerSearchTool(server, db, embeddingClient);
+  registerSaveTool(server, db, embeddingClient);
+  registerGetTool(server, db);
+  registerUpdateTool(server, db, embeddingClient);
+  registerSimilarTool(server, db);
+  registerDeleteTool(server, db);
 
   return server;
 }
