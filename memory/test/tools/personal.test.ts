@@ -190,6 +190,25 @@ describe('the user id Home Assistant sends', () => {
     expect((await call('get', { id })).isError).toBe(true);
   });
 
+  it('decides what get, update, delete and similar can reach', async () => {
+    const asMina = { [META_USER_ID]: 'u-mina' };
+    const id = ((await okAs('save', { content: 'dad allergy' }, asDad)) as { id: string }).id;
+
+    for (const [name, args] of [
+      ['get', { id }],
+      ['update', { id, fact: { content: 'changed' } }],
+      ['similar', { id }],
+      // Last: as dad it really deletes.
+      ['delete', { id }],
+    ] as const) {
+      // The name the model gives would reach the fact; the id says otherwise.
+      const result = await call(name, { ...args, user: 'dad' }, asMina);
+      expect(result.isError, name).toBe(true);
+      expect(result.text, name).toMatch(/Fact not found/);
+      expect((await call(name, args, asDad)).isError, name).toBe(false);
+    }
+  });
+
   it('is ignored when it is not a non-empty string', async () => {
     for (const value of ['', 42]) {
       expect(await okAs('save', { content: 'y' }, { [META_USER_ID]: value })).toMatchObject({
