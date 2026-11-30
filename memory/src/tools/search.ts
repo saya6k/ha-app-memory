@@ -32,7 +32,7 @@ export function registerSearchTool(
         '"document" (a passage, with its `page` or `section` to cite).',
       inputSchema: searchFactsSchema,
     },
-    async ({ query, user, filter, limit }) => {
+    async ({ query, user, filter, limit }, extra) => {
       const resolvedLimit = Math.min(limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
       logToolCall('search', {
         queryLength: query.length,
@@ -42,7 +42,7 @@ export function registerSearchTool(
       });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const hits = await searchAll(db, embeddingClient, {
           query,
           limit: resolvedLimit,

@@ -14,11 +14,11 @@ export function registerGetTool(server: McpServer, db: DbConnection, users: User
       description: 'Retrieve a single remembered fact by id.',
       inputSchema: getFactSchema,
     },
-    async ({ id, user }) => {
+    async ({ id, user }, extra) => {
       logToolCall('get', { id, user: user !== undefined });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const fact = getFact(db, id);
         // Someone else's personal fact is reported as missing, not as forbidden.
         if (!fact || !canSee(scope, fact.owner)) {

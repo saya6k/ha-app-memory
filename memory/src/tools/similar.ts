@@ -22,12 +22,12 @@ export function registerSimilarTool(
       description: 'Find remembered facts similar in meaning to an existing one, excluding itself.',
       inputSchema: similarFactsSchema,
     },
-    async ({ id, user, limit }) => {
+    async ({ id, user, limit }, extra) => {
       const resolvedLimit = Math.min(limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
       logToolCall('similar', { id, limit: resolvedLimit, user: user !== undefined });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const source = getFact(db, id);
         if (!source || !canSee(scope, source.owner)) {
           throw new FactNotFoundError(id);

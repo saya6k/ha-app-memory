@@ -17,6 +17,7 @@ import { registerSaveTool } from '../../src/tools/save.js';
 import { registerSearchTool } from '../../src/tools/search.js';
 import { registerSimilarTool } from '../../src/tools/similar.js';
 import { registerUpdateTool } from '../../src/tools/update.js';
+import { META_USER_ID } from '../../src/tools/scope.js';
 import type { UserDirectory } from '../../src/users.js';
 
 /**
@@ -51,8 +52,8 @@ const embedding: EmbeddingClient = {
   },
 };
 
-async function call(name: string, args: Record<string, unknown>) {
-  const result = await client.callTool({ name, arguments: args });
+async function call(name: string, args: Record<string, unknown>, meta?: Record<string, unknown>) {
+  const result = await client.callTool({ name, arguments: args, _meta: meta });
   const [first] = result.content as { text: string }[];
   return { isError: result.isError === true, text: first?.text ?? '' };
 }
@@ -149,6 +150,71 @@ describe('personal memories', () => {
     const result = await call('search', { query: 'q', user: 'Bob' });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/Unknown user "Bob". Known people: 아빠, Mina/);
+  });
+});
+
+describe('the user id Home Assistant sends', () => {
+  const asDad = { [META_USER_ID]: 'u-dad' };
+
+  async function okAs(name: string, args: Record<string, unknown>, meta: Record<string, unknown>) {
+    const result = await call(name, args, meta);
+    expect(result.isError, result.text).toBe(false);
+    return JSON.parse(result.text) as unknown;
+  }
+
+  it('keeps a fact personal without the model naming anyone', async () => {
+    expect(await okAs('save', { content: 'dad allergy' }, asDad)).toMatchObject({ shared: false });
+    // The same fact, found by name, so the two ways of identifying agree.
+    const byName = (await ok('search', { query: 'q', user: 'dad' })) as { content: string }[];
+    expect(byName.map((r) => r.content)).toEqual(['dad allergy']);
+  });
+
+  it('wins over a user the model names, known or not', async () => {
+    await save('mina plan', { user: 'mina' });
+
+    for (const user of ['mina', 'Bob']) {
+      const results = (await okAs('search', { query: 'q', user }, asDad)) as unknown[];
+      expect(results, user).toEqual([]);
+    }
+    expect(await okAs('save', { content: 'x', user: 'mina' }, asDad)).toMatchObject({
+      shared: false,
+    });
+    const dads = (await ok('search', { query: 'q', user: 'dad' })) as { content: string }[];
+    expect(dads.map((r) => r.content)).toEqual(['x']);
+  });
+
+  it('covers a user with no person entity', async () => {
+    const asGuest = { [META_USER_ID]: 'u-guest' };
+    const { id } = (await okAs('save', { content: 'guest note' }, asGuest)) as { id: string };
+    expect(await okAs('get', { id }, asGuest)).toMatchObject({ personal: true });
+    expect((await call('get', { id })).isError).toBe(true);
+  });
+
+  it('decides what get, update, delete and similar can reach', async () => {
+    const asMina = { [META_USER_ID]: 'u-mina' };
+    const id = ((await okAs('save', { content: 'dad allergy' }, asDad)) as { id: string }).id;
+
+    for (const [name, args] of [
+      ['get', { id }],
+      ['update', { id, fact: { content: 'changed' } }],
+      ['similar', { id }],
+      // Last: as dad it really deletes.
+      ['delete', { id }],
+    ] as const) {
+      // The name the model gives would reach the fact; the id says otherwise.
+      const result = await call(name, { ...args, user: 'dad' }, asMina);
+      expect(result.isError, name).toBe(true);
+      expect(result.text, name).toMatch(/Fact not found/);
+      expect((await call(name, args, asDad)).isError, name).toBe(false);
+    }
+  });
+
+  it('is ignored when it is not a non-empty string', async () => {
+    for (const value of ['', 42]) {
+      expect(await okAs('save', { content: 'y' }, { [META_USER_ID]: value })).toMatchObject({
+        shared: true,
+      });
+    }
   });
 });
 

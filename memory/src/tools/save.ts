@@ -28,7 +28,7 @@ export function registerSaveTool(
         "`user`; it is kept as that person's own unless `shared` is true.",
       inputSchema: saveFactSchema,
     },
-    async ({ content, tags, user, shared }) => {
+    async ({ content, tags, user, shared }, extra) => {
       const resolvedTags = tags ?? [];
       logToolCall('save', {
         contentLength: content.length,
@@ -38,7 +38,7 @@ export function registerSaveTool(
       });
 
       try {
-        const scope = await scopeFor(users, user);
+        const scope = await scopeFor(users, user, extra._meta);
         const embedding = await embeddingClient.embed(content, 'document');
         const fact = insertFact(db, {
           id: randomUUID(),
