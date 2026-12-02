@@ -10,12 +10,16 @@ ARG BUILD_FROM=ghcr.io/home-assistant/base-debian:trixie-2026.06.1
 
 # ---- Node build stage -----------------------------------------------------
 # trixie (glibc 2.41) on purpose: it must match the runtime base below, because
-# better-sqlite3 is compiled here and its .node binary is copied over as-is.
+# node and better-sqlite3's .node binary are copied over as-is.
 FROM node:22-trixie-slim AS node-build
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# better-sqlite3 >=13 ships its prebuilt binaries in the package and sets
+# "gypfile": false, but npm ci still runs node-gyp rebuild for any package with a
+# binding.gyp, which fails here without Python. No production dependency needs
+# an install script.
+RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
 # @napi-rs/canvas is pdfjs-dist's optional canvas backend (~30 MB). The server
