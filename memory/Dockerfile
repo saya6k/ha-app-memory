@@ -38,9 +38,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 LABEL io.hass.type="app"
 
 # ---- llama.cpp (prebuilt release, MIT) ------------------------------------
-ARG LLAMA_BUILD=b13304
-ARG LLAMA_SHA256_AARCH64=4b7fc8c3cc08d5d9afbdc7036ad7e79e1dce1c2cfd4e0717d083b8bc7ca5a882
-ARG LLAMA_SHA256_AMD64=d7de277f65d7238fd8751d9e784e20a87e6db1b2c89204f0d042378ad310c805
+ARG LLAMA_BUILD=b13758
+ARG LLAMA_SHA256_AARCH64=5b39e506789c946c4f491458adf673026103129246a8575d1c82133a248d6c5c
+ARG LLAMA_SHA256_AMD64=56acd04ffc0ed905ea639169f116025f00704fed52ec8e4b8aafea79075608db
 
 # libgomp1: llama.cpp links OpenMP. libstdc++6: needed by both llama.cpp and node.
 RUN apt-get update \
